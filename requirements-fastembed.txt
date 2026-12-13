@@ -1,0 +1,2 @@
+# Optional: local neural embeddings (downloads BAAI/bge-small-en-v1.5, ~70 MB, on first run)
+fastembed>=0.4

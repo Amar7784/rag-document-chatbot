@@ -1,0 +1,172 @@
+# DocChat: a RAG chatbot for your documents
+
+Ask questions about a set of documents and get short answers that **cite their sources**. Questions the documents don't cover are **refused** instead of answered from thin air.
+
+Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Ollama, or a no-key offline mode), plus a small chat UI, tests and a Dockerfile.
+
+![Cited answers](docs/screenshots/02-cited-answers.png)
+
+## What it shows
+
+- **Ingestion pipeline:** loads `.md`, `.txt` and `.pdf` files, splits them into heading-aware, overlapping chunks, embeds them and stores them in a persistent FAISS index.
+- **Retrieval with citations:** the top passages are numbered, the answer cites them inline (`[1]`, `[2]`), and the API returns only the sources that were actually cited, with similarity scores and snippets.
+- **Two hallucination guardrails:**
+  1. If nothing in the index is similar enough to the question, the app refuses **without calling the LLM** (saves cost, blocks off-topic questions).
+  2. The model is instructed to reply with a fixed refusal when the passages don't contain the answer, and the API reports that as `refused: true`.
+- **Provider-agnostic design:** swap the LLM or the embedding model with one environment variable. No code changes.
+- **Upload from the UI:** add a document and it's indexed straight away.
+- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, 15 automated tests.
+
+## Screenshots
+
+| Ask a question | Off-topic questions are refused | Add a document, then ask about it |
+|---|---|---|
+| ![Home](docs/screenshots/01-home.png) | ![Refusal](docs/screenshots/03-refusal.png) | ![Upload](docs/screenshots/04-upload-and-ask.png) |
+
+The screenshots were taken with the default zero-key setup (`LLM_PROVIDER=extractive`, `EMBEDDING_PROVIDER=tfidf`), so the answers are sentences quoted from the documents. Set an LLM provider to get written answers.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Ingest
+        D[Docs: md / txt / pdf] --> C[Heading-aware chunker]
+        C --> E1[Embedder]
+        E1 --> V[(FAISS index + chunk metadata)]
+    end
+    subgraph Ask
+        Q[Question] --> E2[Embedder]
+        E2 --> S{Top-k search}
+        V --> S
+        S -->|best score below threshold| R[Refuse: not in the documents]
+        S -->|relevant passages| L[LLM with grounded prompt]
+        L -->|model says not covered| R
+        L --> A[Answer + cited sources]
+    end
+```
+
+| Layer | File | Notes |
+|---|---|---|
+| Config | `app/config.py` | `pydantic-settings`, reads env vars or `.env` |
+| Chunking | `app/chunking.py` | Splits by markdown heading, keeps list items whole, 500-char windows with 80-char overlap |
+| Embeddings | `app/embeddings.py` | `tfidf` (offline), `fastembed` (local semantic), `openai` |
+| Vector store | `app/vectorstore.py` | FAISS `IndexFlatIP` on normalised vectors (cosine), persisted to `data/index/` |
+| Generation | `app/llm.py` | `extractive`, `openai` (and any OpenAI-compatible API), `anthropic`, `ollama` |
+| Pipeline | `app/rag.py` | Retrieve, refuse or generate, parse citations |
+| API + UI | `app/main.py`, `app/static/` | FastAPI app, chat page in plain HTML/CSS/JS |
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/Amar7784/rag-document-chatbot.git
+cd rag-document-chatbot
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env            # works as-is, no API key needed
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000. The index is built on first start from `data/docs/`.
+
+### With Docker
+
+```bash
+docker compose up --build
+```
+
+Put your own files in `data/docs/` (it's mounted into the container) and call `POST /api/ingest`, or use **+ Add a document** in the UI.
+
+### From the terminal
+
+```bash
+python -m app.ingest                       # rebuild the index
+python -m app.cli "How do refunds work?"   # ask a question
+```
+
+## Use a real LLM
+
+Edit `.env` and restart:
+
+| Provider | Settings |
+|---|---|
+| OpenAI | `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, `OPENAI_MODEL=gpt-4o-mini` |
+| Any OpenAI-compatible API (Groq, Together, OpenRouter, LM Studio) | `LLM_PROVIDER=openai` plus `OPENAI_BASE_URL=...` and that provider's key and model |
+| Claude | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=...`, `ANTHROPIC_MODEL=claude-sonnet-5-5` |
+| Ollama (local, free) | `LLM_PROVIDER=ollama`, `OLLAMA_MODEL=llama3.1` (run `ollama pull llama3.1` first) |
+
+For better retrieval on real documents, switch to semantic embeddings:
+
+```bash
+pip install -r requirements-fastembed.txt
+# .env
+EMBEDDING_PROVIDER=fastembed     # or: openai
+```
+
+The index is rebuilt automatically when the embedding provider changes. Each provider has its own default refusal threshold (`tfidf` 0.10, `fastembed` 0.55, `openai` 0.30). Tune `SIMILARITY_THRESHOLD` for your documents.
+
+## API
+
+Interactive docs: http://localhost:8000/docs
+
+```bash
+curl -s localhost:8000/api/ask -H 'Content-Type: application/json' \
+  -d '{"question": "Can I get a refund on an annual plan?"}'
+```
+
+```json
+{
+  "answer": "Annual plans can be refunded in full within 30 days of purchase. [1] After 30 days, annual plans are refunded pro rata for the unused full months, minus a $50 processing fee. [1] ...",
+  "refused": false,
+  "sources": [
+    {"n": 1, "document": "refund-and-cancellation-policy.md", "section": "Refunds", "score": 0.37, "snippet": "..."}
+  ],
+  "top_score": 0.37,
+  "latency_ms": 2
+}
+```
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/ask` | `{question, top_k?}` returns answer, `refused`, cited sources |
+| `GET` | `/api/documents` | Indexed documents and chunk counts |
+| `POST` | `/api/documents` | Upload a `.md`/`.txt`/`.pdf` (multipart `file`), then re-index |
+| `POST` | `/api/ingest` | Rebuild the index from `DOCS_DIR` |
+| `GET` | `/api/health` | Status, providers, index size |
+
+Set `ALLOW_UPLOADS=false` to turn uploads off on a public deployment.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation and the API.
+
+## Project structure
+
+```
+app/
+  config.py  chunking.py  embeddings.py  vectorstore.py  llm.py  rag.py  text.py
+  main.py    ingest.py    cli.py
+  static/    index.html  style.css  app.js
+data/docs/   sample documents (a fictional SaaS company, written for this demo)
+tests/       pytest suite
+docs/screenshots/
+Dockerfile  docker-compose.yml  .env.example
+```
+
+## Possible next steps
+
+- Hybrid search (BM25 + vectors) and a cross-encoder re-ranker
+- Streaming answers over Server-Sent Events
+- Conversation memory for follow-up questions
+- An evaluation set (questions with expected sources) to measure retrieval quality
+- Swap FAISS for Chroma, Qdrant or pgvector for multi-tenant deployments
+
+## License
+
+MIT

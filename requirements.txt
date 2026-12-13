@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic-settings>=2.4
+python-multipart>=0.0.9
+numpy>=1.26
+faiss-cpu>=1.8
+scikit-learn>=1.5
+pypdf>=4.0
+# LLM / embedding providers (only the one you configure is used)
+openai>=1.40
+anthropic>=0.40
