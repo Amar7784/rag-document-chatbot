@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DocChat · RAG demo</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">◆</span> DocChat</div>
+      <p class="tagline">Ask questions about your documents. Every answer cites its sources, and questions the documents don't cover are refused.</p>
+
+      <section>
+        <h2>Knowledge base</h2>
+        <ul id="docs" class="docs"><li class="muted">Loading…</li></ul>
+        <label class="upload">
+          <input id="file" type="file" accept=".md,.txt,.pdf" hidden />
+          <span>+ Add a document</span>
+        </label>
+        <div id="upload-status" class="muted small"></div>
+      </section>
+
+      <section>
+        <h2>Pipeline</h2>
+        <dl id="stats" class="stats"></dl>
+      </section>
+    </aside>
+
+    <main class="chat">
+      <div id="messages" class="messages">
+        <div class="empty" id="empty">
+          <h1>What would you like to know?</h1>
+          <p class="muted">Try one of these questions about the sample docs:</p>
+          <div class="suggestions">
+            <button>How much does the Team plan cost?</button>
+            <button>Can I get a refund on an annual plan?</button>
+            <button>Which regions can store my data?</button>
+            <button>Who won the 2022 FIFA World Cup?</button>
+          </div>
+        </div>
+      </div>
+      <form id="ask" class="composer">
+        <input id="question" autocomplete="off" placeholder="Ask about the documents…" maxlength="2000" />
+        <button type="submit" id="send">Ask</button>
+      </form>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
