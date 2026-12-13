@@ -1,0 +1,55 @@
+"""Settings, read from environment variables or a .env file."""
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Optional
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_THRESHOLDS = {"tfidf": 0.10, "fastembed": 0.55, "openai": 0.30}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # LLM
+    llm_provider: Literal["extractive", "openai", "anthropic", "ollama"] = "extractive"
+    openai_api_key: Optional[str] = None
+    openai_model: str = "gpt-4o-mini"
+    openai_base_url: Optional[str] = None
+    anthropic_api_key: Optional[str] = None
+    anthropic_model: str = "claude-sonnet-5-5"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.1"
+    max_answer_tokens: int = 1024
+
+    # Embeddings
+    embedding_provider: Literal["tfidf", "fastembed", "openai"] = "tfidf"
+    fastembed_model: str = "BAAI/bge-small-en-v1.5"
+    openai_embedding_model: str = "text-embedding-3-small"
+
+    # Retrieval
+    docs_dir: Path = Path("data/docs")
+    index_dir: Path = Path("data/index")
+    chunk_size: int = 500
+    chunk_overlap: int = 80
+    top_k: int = 4
+    similarity_threshold: Optional[float] = None
+    allow_uploads: bool = True
+    max_upload_mb: int = 5
+
+    @field_validator("similarity_threshold", "openai_base_url", "openai_api_key", "anthropic_api_key", mode="before")
+    @classmethod
+    def empty_to_none(cls, v):
+        return None if v == "" else v
+
+    @property
+    def threshold(self) -> float:
+        if self.similarity_threshold is not None:
+            return self.similarity_threshold
+        return DEFAULT_THRESHOLDS[self.embedding_provider]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
