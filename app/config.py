@@ -37,8 +37,24 @@ class Settings(BaseSettings):
     similarity_threshold: Optional[float] = None
     allow_uploads: bool = True
     max_upload_mb: int = 5
+    max_pdf_pages: int = 50
 
-    @field_validator("similarity_threshold", "openai_base_url", "openai_api_key", "anthropic_api_key", mode="before")
+    # Public demo mode: the sample docs are shared and read-only, each visitor's uploads are
+    # private to their browser tab and deleted after DEMO_SESSION_MINUTES, and requests are rate limited.
+    demo_mode: bool = False
+    demo_session_minutes: int = 60
+    demo_max_sessions: int = 50
+    demo_max_uploads: int = 3
+    demo_asks_per_minute: int = 20
+    demo_uploads_per_hour: int = 10
+
+    # Optional links shown in the sidebar (handy on a hosted demo).
+    project_url: Optional[str] = None
+    author_name: Optional[str] = None
+    author_url: Optional[str] = None
+
+    @field_validator("similarity_threshold", "openai_base_url", "openai_api_key", "anthropic_api_key",
+                     "project_url", "author_name", "author_url", mode="before")
     @classmethod
     def empty_to_none(cls, v):
         return None if v == "" else v
