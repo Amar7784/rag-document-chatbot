@@ -15,7 +15,7 @@ Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Oll
   2. The model is instructed to reply with a fixed refusal when the passages don't contain the answer, and the API reports that as `refused: true`.
 - **Provider-agnostic design:** swap the LLM or the embedding model with one environment variable. No code changes.
 - **Upload from the UI:** add a document and it's indexed straight away.
-- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, 15 automated tests.
+- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 24 automated tests.
 
 ## Screenshots
 
@@ -135,7 +135,31 @@ curl -s localhost:8000/api/ask -H 'Content-Type: application/json' \
 | `POST` | `/api/ingest` | Rebuild the index from `DOCS_DIR` |
 | `GET` | `/api/health` | Status, providers, index size |
 
-Set `ALLOW_UPLOADS=false` to turn uploads off on a public deployment.
+Set `ALLOW_UPLOADS=false` to turn uploads off on a public deployment, or use demo mode below.
+
+## Public demo mode
+
+Set `DEMO_MODE=true` to run DocChat safely in front of strangers:
+
+- The sample documents are shared and read-only, and `POST /api/ingest` is turned off.
+- A visitor's upload goes into a private workspace tied to their browser tab (an unguessable id in the `X-DocChat-Session` header). Nobody else can see or search it, and it is deleted after `DEMO_SESSION_MINUTES` (default 60).
+- Each visitor can keep up to `DEMO_MAX_UPLOADS` files (default 3); PDFs are limited to 50 pages.
+- Questions are rate limited per visitor (`DEMO_ASKS_PER_MINUTE`, default 20) and overall, so a hosted LLM key can't be drained.
+
+## Deploy a free live demo on Render
+
+The root `Dockerfile` runs on [Render](https://render.com)'s free plan with no API key:
+
+1. In Render, choose **New > Web Service > Public Git Repository** and paste this repo's URL.
+2. Language **Docker**, instance type **Free**.
+3. Add environment variables: `DEMO_MODE=true` and `MAX_UPLOAD_MB=2` (optionally `PROJECT_URL`, `AUTHOR_NAME`, `AUTHOR_URL` for the sidebar links).
+4. Deploy. Render builds the image and gives you an `onrender.com` link.
+
+Free services sleep after 15 minutes without visitors and take about a minute to wake on the next visit.
+
+To use a real LLM, add `LLM_PROVIDER` and your key (for example `OPENAI_API_KEY` with `OPENAI_BASE_URL` for Groq) as environment variables in the Render dashboard. Keep keys there, never in the repo.
+
+[`deploy/huggingface/`](deploy/huggingface) also has the files for a Hugging Face Docker Space (those need a paid Hugging Face plan).
 
 ## Tests
 
@@ -144,15 +168,16 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation and the API.
+The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, and demo mode (private uploads, expiry, rate limits).
 
 ## Project structure
 
 ```
 app/
   config.py  chunking.py  embeddings.py  vectorstore.py  llm.py  rag.py  text.py
-  main.py    ingest.py    cli.py
+  main.py    demo.py      ingest.py    cli.py
   static/    index.html  style.css  app.js
+deploy/huggingface/   Dockerfile + Space README for a Hugging Face Docker Space
 data/docs/   sample documents (a fictional SaaS company, written for this demo)
 tests/       pytest suite
 docs/screenshots/
