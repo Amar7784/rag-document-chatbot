@@ -4,6 +4,8 @@ Ask questions about a set of documents and get short answers that **cite their s
 
 Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Ollama, or a no-key offline mode), plus a small chat UI, tests and a Dockerfile.
 
+**Live demo:** [docchat-4nai.onrender.com](https://docchat-4nai.onrender.com). Try the sample questions or add your own file (it stays private to your browser tab). It runs on Render's free plan, so the first visit after a quiet spell can take about a minute to wake up.
+
 ![Cited answers](docs/screenshots/02-cited-answers.png)
 
 ## What it shows
