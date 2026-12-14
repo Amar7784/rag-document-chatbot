@@ -72,6 +72,12 @@ uvicorn app.main:app --reload
 
 Open http://localhost:8000. The index is built on first start from `data/docs/`.
 
+**Running without an API key:** set `LLM_PROVIDER=extractive` (the offline mode, and the value in `.env.example`). Valid values are `extractive`, `openai`, `anthropic` and `ollama`; `mock` is **not** valid and the app fails to start with it. To start offline without a `.env` file:
+
+```bash
+LLM_PROVIDER=extractive uvicorn app.main:app --port 8000
+```
+
 ### With Docker
 
 ```bash
