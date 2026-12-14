@@ -3,6 +3,7 @@
   --accent: #4f46e5; --accent-soft: #eef0ff; --warn: #9a5b00; --warn-soft: #fff6e5;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; color: var(--text); background: var(--bg); }
 .layout { display: grid; grid-template-columns: 300px 1fr; height: 100vh; overflow: hidden; }
 .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 24px 20px; overflow-y: auto; }
@@ -18,6 +19,11 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .upload { display: inline-block; margin-top: 10px; color: var(--accent); cursor: pointer; font-size: 13.5px; font-weight: 600; }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; margin: 0; }
 .stats dt { color: var(--muted); } .stats dd { margin: 0; font-weight: 600; }
+.tag { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; margin-left: 4px; }
+.note { background: var(--accent-soft); color: var(--text); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+.links { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 4px; color: var(--muted); }
+.links a { color: var(--accent); text-decoration: none; font-weight: 600; }
+.links a:hover { text-decoration: underline; }
 .muted { color: var(--muted); } .small { font-size: 12.5px; margin-top: 6px; }
 
 .chat { display: flex; flex-direction: column; min-width: 0; height: 100vh; min-height: 0; }
@@ -50,4 +56,11 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .composer button { background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 0 22px; font: inherit; font-weight: 600; cursor: pointer; }
 .composer button:disabled { opacity: .6; cursor: wait; }
 
-@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .sidebar { display: none; } }
+@media (max-width: 800px) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); padding: 14px 16px; max-height: 38dvh; }
+  .tagline, .pipeline { display: none; }
+  h2 { margin-top: 12px; }
+  .chat { height: auto; }
+  .empty { margin-top: 3vh; }
+}

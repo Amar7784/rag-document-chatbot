@@ -1,8 +1,19 @@
 const $ = (s) => document.querySelector(s);
 const messages = $("#messages");
+const SESSION_KEY = "docchat-session";
 
 function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// In the public demo, uploads live in a private workspace tied to this browser tab.
+function sessionHeaders(extra = {}) {
+  const sid = sessionStorage.getItem(SESSION_KEY);
+  return sid ? { ...extra, "X-DocChat-Session": sid } : extra;
+}
+
+async function readJson(res) {
+  try { return await res.json(); } catch { return { detail: res.statusText || `HTTP ${res.status}` }; }
 }
 
 function addMessage(role, html, extraClass = "") {
@@ -37,28 +48,48 @@ async function ask(question) {
   $("#send").disabled = true;
   try {
     const res = await fetch("/api/ask", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+      method: "POST", headers: sessionHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ question }),
     });
-    const data = await res.json();
+    const data = await readJson(res);
     if (!res.ok) throw new Error(data.detail || res.statusText);
     pending.querySelector(".bubble").innerHTML = renderAnswer(data);
     if (data.refused) pending.classList.add("refused");
   } catch (err) {
-    pending.querySelector(".bubble").innerHTML = `<span class="badge">Error</span><div>${escapeHtml(String(err.message || err))}</div>`;
+    pending.querySelector(".bubble").innerHTML = `<span class="badge">Error</span><div>${escapeHtml(err.message || err)}</div>`;
   } finally {
     $("#send").disabled = false;
     messages.scrollTop = messages.scrollHeight;
   }
 }
 
+function safeUrl(u) {
+  try { const url = new URL(u); return url.protocol === "https:" || url.protocol === "http:" ? url.href : null; } catch { return null; }
+}
+
 async function loadSidebar() {
-  const [health, docs] = await Promise.all([fetch("/api/health").then((r) => r.json()), fetch("/api/documents").then((r) => r.json())]);
-  $("#docs").innerHTML = docs.map((d) => `<li><span>${escapeHtml(d.name)}</span><span class="count">${d.chunks} chunks</span></li>`).join("");
+  const headers = sessionHeaders();
+  const [health, docs] = await Promise.all([
+    fetch("/api/health").then((r) => r.json()),
+    fetch("/api/documents", { headers }).then((r) => r.json()),
+  ]);
+  $("#docs").innerHTML = docs.map((d) => `<li><span>${escapeHtml(d.name)}${d.private ? ' <em class="tag">yours</em>' : ""}</span><span class="count">${d.chunks} chunks</span></li>`).join("");
   $("#stats").innerHTML = `
-    <dt>LLM</dt><dd>${health.llm_provider}</dd>
-    <dt>Embeddings</dt><dd>${health.embedding_provider}</dd>
+    <dt>LLM</dt><dd>${escapeHtml(health.llm_provider)}</dd>
+    <dt>Embeddings</dt><dd>${escapeHtml(health.embedding_provider)}</dd>
     <dt>Vector store</dt><dd>FAISS · ${health.chunks} chunks</dd>
     <dt>Refusal below</dt><dd>${health.similarity_threshold}</dd>`;
+  if (!health.allow_uploads) $(".upload").hidden = true;
+  if (health.demo_mode) {
+    $("#demo-note").hidden = false;
+    $("#demo-note").textContent = `Live demo. Files you add stay private to this browser tab and are deleted after ${health.demo_session_minutes} minutes (up to ${health.demo_max_uploads} files, ${health.max_upload_mb} MB each).`;
+  }
+  const links = [];
+  const project = safeUrl(health.project_url), author = safeUrl(health.author_url);
+  if (project) links.push(`<a href="${escapeHtml(project)}" target="_blank" rel="noopener">Source code on GitHub</a>`);
+  if (health.author_name) {
+    links.push(author ? `Built by <a href="${escapeHtml(author)}" target="_blank" rel="noopener">${escapeHtml(health.author_name)}</a>` : `Built by ${escapeHtml(health.author_name)}`);
+  }
+  $("#links").innerHTML = links.map((l) => `<div>${l}</div>`).join("");
 }
 
 $("#ask").addEventListener("submit", (e) => {
@@ -76,9 +107,16 @@ $("#file").addEventListener("change", async (e) => {
   const form = new FormData();
   form.append("file", file);
   $("#upload-status").textContent = `Indexing ${file.name}…`;
-  const res = await fetch("/api/documents", { method: "POST", body: form });
-  const data = await res.json();
-  $("#upload-status").textContent = res.ok ? `Added ${data.uploaded} · ${data.chunks} chunks indexed` : data.detail;
+  try {
+    const res = await fetch("/api/documents", { method: "POST", body: form, headers: sessionHeaders() });
+    const data = await readJson(res);
+    if (res.ok && data.session) sessionStorage.setItem(SESSION_KEY, data.session);
+    $("#upload-status").textContent = res.ok
+      ? `Added ${data.uploaded} · ${data.chunks} chunks indexed. Ask a question about it.`
+      : data.detail;
+  } catch (err) {
+    $("#upload-status").textContent = `Upload failed: ${err.message || err}`;
+  }
   e.target.value = "";
   loadSidebar();
 });
