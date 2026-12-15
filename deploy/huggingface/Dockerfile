@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     LLM_PROVIDER=extractive \
     EMBEDDING_PROVIDER=tfidf \
     MAX_UPLOAD_MB=2 \
+    CLIENT_IP_HEADER=X-Forwarded-For \
     PROJECT_URL=https://github.com/Amar7784/rag-document-chatbot \
     AUTHOR_NAME="Gooty Amar Nath Reddy" \
     AUTHOR_URL=https://amar7784.github.io

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from .auth import check_auth, from_another_site
 from .chunking import SUPPORTED_EXTENSIONS
 from .config import Settings, get_settings
-from .demo import SESSION_HEADER, RateLimiter, SessionStore, Workspace
+from .demo import SESSION_HEADER, RateLimiter, SessionStore, Workspace, client_ip
 from .rag import RAGPipeline
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -41,13 +41,6 @@ class AskResponse(BaseModel):
     sources: list[SourceOut]
     top_score: float
     latency_ms: int
-
-
-def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
 
 
 def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = None) -> FastAPI:
@@ -87,6 +80,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
     ask_limit = RateLimiter(settings.demo_asks_per_minute, 60)
     ask_limit_all = RateLimiter(settings.demo_asks_per_minute * 15, 60)
     upload_limit = RateLimiter(settings.demo_uploads_per_hour, 3600)
+    upload_limit_all = RateLimiter(settings.demo_uploads_per_hour * 6, 3600)
 
     def workspace(request: Request) -> Workspace | None:
         if not demo:
@@ -129,7 +123,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
 
     @app.post("/api/ask", response_model=AskResponse, dependencies=api)
     def ask(req: AskRequest, request: Request):
-        if demo and not (ask_limit.allow(client_ip(request)) and ask_limit_all.allow("*")):
+        if demo and not (ask_limit.allow(client_ip(request, settings)) and ask_limit_all.allow("*")):
             raise HTTPException(429, "Too many questions in a short time. Please wait a minute and try again.")
         try:
             result = pipeline_for(request).ask(req.question.strip(), req.top_k)
@@ -189,11 +183,12 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
         return {"uploaded": name, **stats}
 
     async def upload_private(file: UploadFile, request: Request) -> dict:
-        if not upload_limit.allow(client_ip(request)):
+        ip = client_ip(request, settings)
+        if not (upload_limit.allow(ip) and upload_limit_all.allow("*")):
             raise HTTPException(429, "Upload limit reached for now. Please try again later.")
         name, data = await read_upload(file)
         sessions: SessionStore = app.state.sessions
-        ws = sessions.get(request.headers.get(SESSION_HEADER)) or sessions.create()
+        ws = sessions.get(request.headers.get(SESSION_HEADER)) or sessions.create(ip)
         if len(ws.uploads) >= settings.demo_max_uploads:
             raise HTTPException(409, f"The demo keeps up to {settings.demo_max_uploads} of your files at a time.")
         if name in app.state.base_docs or name in ws.uploads:

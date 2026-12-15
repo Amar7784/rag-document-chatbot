@@ -19,7 +19,7 @@ Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Oll
   2. The model is instructed to reply with a fixed refusal when the passages don't contain the answer, and the API reports that as `refused: true`.
 - **Provider-agnostic design:** swap the LLM or the embedding model with one environment variable. No code changes.
 - **Upload from the UI:** add a document and it's indexed straight away.
-- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 44 automated tests.
+- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 51 automated tests.
 
 ## Screenshots
 
@@ -149,7 +149,9 @@ Set `DEMO_MODE=true` to run DocChat safely in front of strangers:
 - The sample documents are shared and read-only, and `POST /api/ingest` is turned off.
 - A visitor's upload goes into a private workspace tied to their browser tab (an unguessable id in the `X-DocChat-Session` header). Nobody else can see or search it, and it is deleted after `DEMO_SESSION_MINUTES` (default 60).
 - Each visitor can keep up to `DEMO_MAX_UPLOADS` files (default 3); PDFs are limited to 50 pages.
-- Questions are rate limited per visitor (`DEMO_ASKS_PER_MINUTE`, default 20) and overall, so a hosted LLM key can't be drained.
+- Questions are rate limited per visitor (`DEMO_ASKS_PER_MINUTE`, default 20) and overall, so a hosted LLM key can't be drained. Uploads are too (`DEMO_UPLOADS_PER_HOUR`, default 10, and six times that overall).
+- Visitors are told apart by address. On Render that comes from Cloudflare; elsewhere it is the connection's own address, so behind another proxy set `CLIENT_IP_HEADER` to the header that proxy sets (for example `X-Forwarded-For`), or all visitors share one limit.
+- When the demo is full, the visitor holding the most sessions loses their oldest one, so nobody can push the others out.
 
 ## Deploy a free live demo on Render
 
@@ -174,7 +176,7 @@ pytest
 ruff check .
 ```
 
-The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, its token and its guard against other websites, and demo mode (private uploads, expiry, rate limits).
+The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, its token and its guard against other websites, and demo mode (private uploads, expiry, rate limits, faked addresses).
 
 ## Project structure
 

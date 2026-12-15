@@ -67,13 +67,13 @@ def test_same_name_as_a_sample_doc_does_not_replace_it(settings):
 
 
 def test_ask_rate_limit(settings):
-    with demo_client(settings, demo_asks_per_minute=2) as c:
-        for _ in range(2):
-            assert c.post("/api/ask", json={"question": "How long is the free trial?"}).status_code == 200
-        assert c.post("/api/ask", json={"question": "How long is the free trial?"}).status_code == 429
-        # A different visitor still gets through.
-        ok = c.post("/api/ask", json={"question": "How long is the free trial?"}, headers={"X-Forwarded-For": "203.0.113.9"})
-        assert ok.status_code == 200
+    with demo_client(settings, demo_asks_per_minute=2, render=True) as c:
+        def ask(visitor):
+            return c.post("/api/ask", json={"question": "How long is the free trial?"},
+                          headers={"CF-Connecting-IP": visitor}).status_code
+
+        assert [ask("203.0.113.1") for _ in range(3)] == [200, 200, 429]
+        assert ask("203.0.113.9") == 200  # a different visitor still gets through
 
 
 def test_bad_pdf_is_rejected_cleanly(settings):
