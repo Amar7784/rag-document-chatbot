@@ -46,7 +46,7 @@ class VectorStore:
         )
 
     @classmethod
-    def load(cls, directory: Path) -> "VectorStore":
+    def load(cls, directory: Path) -> VectorStore:
         store = cls()
         store.index = faiss.read_index(str(directory / "index.faiss"))
         data = json.loads((directory / "chunks.json").read_text(encoding="utf-8"))

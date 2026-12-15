@@ -1,7 +1,7 @@
 """Settings, read from environment variables or a .env file."""
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,10 +14,10 @@ class Settings(BaseSettings):
 
     # LLM
     llm_provider: Literal["extractive", "openai", "anthropic", "ollama"] = "extractive"
-    openai_api_key: Optional[str] = None
+    openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
-    openai_base_url: Optional[str] = None
-    anthropic_api_key: Optional[str] = None
+    openai_base_url: str | None = None
+    anthropic_api_key: str | None = None
     anthropic_model: str = "claude-sonnet-5-5"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1"
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     chunk_size: int = 500
     chunk_overlap: int = 80
     top_k: int = 4
-    similarity_threshold: Optional[float] = None
+    similarity_threshold: float | None = None
     allow_uploads: bool = True
     max_upload_mb: int = 5
     max_pdf_pages: int = 50
@@ -49,9 +49,9 @@ class Settings(BaseSettings):
     demo_uploads_per_hour: int = 10
 
     # Optional links shown in the sidebar (handy on a hosted demo).
-    project_url: Optional[str] = None
-    author_name: Optional[str] = None
-    author_url: Optional[str] = None
+    project_url: str | None = None
+    author_name: str | None = None
+    author_url: str | None = None
 
     @field_validator("similarity_threshold", "openai_base_url", "openai_api_key", "anthropic_api_key",
                      "project_url", "author_name", "author_url", mode="before")

@@ -1,10 +1,9 @@
 """Answer generators. Each takes the question + numbered passages and returns answer text."""
 from __future__ import annotations
 
+import math
 import re
 from typing import Protocol
-
-import math
 
 from .chunking import Chunk
 from .text import tokenize

@@ -1,5 +1,7 @@
 # DocChat: a RAG chatbot for your documents
 
+[![CI](https://github.com/Amar7784/rag-document-chatbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Amar7784/rag-document-chatbot/actions/workflows/ci.yml)
+
 Ask questions about a set of documents and get short answers that **cite their sources**. Questions the documents don't cover are **refused** instead of answered from thin air.
 
 Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Ollama, or a no-key offline mode), plus a small chat UI, tests and a Dockerfile.
@@ -64,19 +66,12 @@ Requires Python 3.10+.
 ```bash
 git clone https://github.com/Amar7784/rag-document-chatbot.git
 cd rag-document-chatbot
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate   # Windows: py -m venv .venv, then .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env            # works as-is, no API key needed
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000. The index is built on first start from `data/docs/`.
-
-**Running without an API key:** set `LLM_PROVIDER=extractive` (the offline mode, and the value in `.env.example`). Valid values are `extractive`, `openai`, `anthropic` and `ollama`; `mock` is **not** valid and the app fails to start with it. To start offline without a `.env` file:
-
-```bash
-LLM_PROVIDER=extractive uvicorn app.main:app --port 8000
-```
+Open http://localhost:8000 and ask a sample question. No API key or `.env` file is needed: the default `LLM_PROVIDER=extractive` runs offline, and the index is built from `data/docs/` on first start. To use a written-answer model, see [Use a real LLM](#use-a-real-llm).
 
 ### With Docker
 
@@ -95,7 +90,7 @@ python -m app.cli "How do refunds work?"   # ask a question
 
 ## Use a real LLM
 
-Edit `.env` and restart:
+Run `cp .env.example .env`, edit `.env` and restart:
 
 | Provider | Settings |
 |---|---|
@@ -174,6 +169,7 @@ To use a real LLM, add `LLM_PROVIDER` and your key (for example `OPENAI_API_KEY`
 ```bash
 pip install -r requirements-dev.txt
 pytest
+ruff check .
 ```
 
 The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, and demo mode (private uploads, expiry, rate limits).
