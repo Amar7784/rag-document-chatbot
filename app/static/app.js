@@ -12,6 +12,20 @@ function sessionHeaders(extra = {}) {
   return sid ? { ...extra, "X-DocChat-Session": sid } : extra;
 }
 
+// When the server has API_TOKEN set, ask for the token once and remember it in this browser.
+const TOKEN_KEY = "docchat-token";
+async function apiFetch(path, options = {}) {
+  const headers = { ...sessionHeaders(options.headers) };
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401) {
+    const entered = prompt("This DocChat needs an API token:");
+    if (entered) { localStorage.setItem(TOKEN_KEY, entered.trim()); return apiFetch(path, options); }
+  }
+  return res;
+}
+
 async function readJson(res) {
   try { return await res.json(); } catch { return { detail: res.statusText || `HTTP ${res.status}` }; }
 }
@@ -47,8 +61,8 @@ async function ask(question) {
   const pending = addMessage("bot", '<span class="typing">Searching the documents…</span>');
   $("#send").disabled = true;
   try {
-    const res = await fetch("/api/ask", {
-      method: "POST", headers: sessionHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ question }),
+    const res = await apiFetch("/api/ask", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
     });
     const data = await readJson(res);
     if (!res.ok) throw new Error(data.detail || res.statusText);
@@ -67,10 +81,9 @@ function safeUrl(u) {
 }
 
 async function loadSidebar() {
-  const headers = sessionHeaders();
   const [health, docs] = await Promise.all([
     fetch("/api/health").then((r) => r.json()),
-    fetch("/api/documents", { headers }).then((r) => r.json()),
+    apiFetch("/api/documents").then((r) => (r.ok ? r.json() : [])),
   ]);
   $("#docs").innerHTML = docs.map((d) => `<li><span>${escapeHtml(d.name)}${d.private ? ' <em class="tag">yours</em>' : ""}</span><span class="count">${d.chunks} chunks</span></li>`).join("");
   $("#stats").innerHTML = `
@@ -108,7 +121,7 @@ $("#file").addEventListener("change", async (e) => {
   form.append("file", file);
   $("#upload-status").textContent = `Indexing ${file.name}…`;
   try {
-    const res = await fetch("/api/documents", { method: "POST", body: form, headers: sessionHeaders() });
+    const res = await apiFetch("/api/documents", { method: "POST", body: form });
     const data = await readJson(res);
     if (res.ok && data.session) sessionStorage.setItem(SESSION_KEY, data.session);
     $("#upload-status").textContent = res.ok

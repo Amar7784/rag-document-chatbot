@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 5
     max_pdf_pages: int = 50
 
+    # Optional shared token for the API (Authorization: Bearer ...).
+    api_token: str | None = None
+    # Refuse to start without a real token (or demo mode). The Docker image turns this on.
+    require_auth: bool = False
+
     # Public demo mode: the sample docs are shared and read-only, each visitor's uploads are
     # private to their browser tab and deleted after DEMO_SESSION_MINUTES, and requests are rate limited.
     demo_mode: bool = False
@@ -54,7 +59,7 @@ class Settings(BaseSettings):
     author_url: str | None = None
 
     @field_validator("similarity_threshold", "openai_base_url", "openai_api_key", "anthropic_api_key",
-                     "project_url", "author_name", "author_url", mode="before")
+                     "api_token", "project_url", "author_name", "author_url", mode="before")
     @classmethod
     def empty_to_none(cls, v):
         return None if v == "" else v

@@ -2,9 +2,11 @@ services:
   rag-demo:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # this computer only; use a token before opening it up
     env_file:
       - path: .env
         required: false
+    environment:
+      REQUIRE_AUTH: "false"   # safe while the port above is localhost only
     volumes:
       - ./data/docs:/app/data/docs   # drop your own .md/.txt/.pdf files here

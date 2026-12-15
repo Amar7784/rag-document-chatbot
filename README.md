@@ -19,7 +19,7 @@ Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Oll
   2. The model is instructed to reply with a fixed refusal when the passages don't contain the answer, and the API reports that as `refused: true`.
 - **Provider-agnostic design:** swap the LLM or the embedding model with one environment variable. No code changes.
 - **Upload from the UI:** add a document and it's indexed straight away.
-- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 24 automated tests.
+- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 31 automated tests.
 
 ## Screenshots
 
@@ -78,6 +78,8 @@ Open http://localhost:8000 and ask a sample question. No API key or `.env` file 
 ```bash
 docker compose up --build
 ```
+
+Compose publishes the app on `127.0.0.1` only, so nobody else on your network can open it. To share it, set `API_TOKEN` to a random value of 32+ characters (`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`) in `.env`, then change the port in `docker-compose.yml`. Outside Compose, the image refuses to start without that token unless `DEMO_MODE=true`. The page asks for the token once and remembers it in the browser.
 
 Put your own files in `data/docs/` (it's mounted into the container) and call `POST /api/ingest`, or use **+ Add a document** in the UI.
 
@@ -138,7 +140,7 @@ curl -s localhost:8000/api/ask -H 'Content-Type: application/json' \
 | `POST` | `/api/ingest` | Rebuild the index from `DOCS_DIR` |
 | `GET` | `/api/health` | Status, providers, index size |
 
-Set `ALLOW_UPLOADS=false` to turn uploads off on a public deployment, or use demo mode below.
+Set `API_TOKEN` to require `Authorization: Bearer <token>` on every `/api/*` route except health. Set `ALLOW_UPLOADS=false` to turn uploads off, or use demo mode below for a public deployment.
 
 ## Public demo mode
 
@@ -172,7 +174,7 @@ pytest
 ruff check .
 ```
 
-The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, and demo mode (private uploads, expiry, rate limits).
+The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API and its token, and demo mode (private uploads, expiry, rate limits).
 
 ## Project structure
 

@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import re
+import secrets
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .auth import check_auth
 from .chunking import SUPPORTED_EXTENSIONS
 from .config import Settings, get_settings
 from .demo import SESSION_HEADER, RateLimiter, SessionStore, Workspace
@@ -50,6 +52,7 @@ def client_ip(request: Request) -> str:
 
 def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = None) -> FastAPI:
     settings = settings or get_settings()
+    check_auth(settings)
     demo = settings.demo_mode
 
     @asynccontextmanager
@@ -66,6 +69,14 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
 
     app = FastAPI(title="RAG Demo", version="1.1.0",
                   description="Ask questions over your documents, with cited answers.", lifespan=lifespan)
+
+    def auth(request: Request) -> None:
+        if settings.api_token:
+            given = request.headers.get("authorization", "").encode()
+            if not secrets.compare_digest(given, f"Bearer {settings.api_token}".encode()):
+                raise HTTPException(401, "Missing or wrong API token.")
+
+    api = [Depends(auth)]
 
     ask_limit = RateLimiter(settings.demo_asks_per_minute, 60)
     ask_limit_all = RateLimiter(settings.demo_asks_per_minute * 15, 60)
@@ -92,6 +103,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
             "similarity_threshold": settings.threshold,
             "allow_uploads": settings.allow_uploads,
             "max_upload_mb": settings.max_upload_mb,
+            "auth": bool(settings.api_token),
             "demo_mode": demo,
             "demo_session_minutes": settings.demo_session_minutes if demo else None,
             "demo_max_uploads": settings.demo_max_uploads if demo else None,
@@ -100,7 +112,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
             "author_url": settings.author_url,
         }
 
-    @app.get("/api/documents")
+    @app.get("/api/documents", dependencies=api)
     def documents(request: Request):
         ws = workspace(request)
         docs = pipeline_for(request).documents()
@@ -109,7 +121,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
                 d["private"] = d["name"] in ws.uploads
         return docs
 
-    @app.post("/api/ask", response_model=AskResponse)
+    @app.post("/api/ask", response_model=AskResponse, dependencies=api)
     def ask(req: AskRequest, request: Request):
         if demo and not (ask_limit.allow(client_ip(request)) and ask_limit_all.allow("*")):
             raise HTTPException(429, "Too many questions in a short time. Please wait a minute and try again.")
@@ -119,7 +131,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
             raise HTTPException(status_code=502, detail=f"Answer generation failed: {type(exc).__name__}") from exc
         return asdict(result)
 
-    @app.post("/api/ingest")
+    @app.post("/api/ingest", dependencies=api)
     def reingest():
         if demo:
             raise HTTPException(403, "Re-indexing is turned off in the public demo.")
@@ -157,7 +169,7 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
             path.unlink(missing_ok=True)
             raise HTTPException(400, "Could not index that file. Is it a readable text, markdown or PDF file?") from exc
 
-    @app.post("/api/documents")
+    @app.post("/api/documents", dependencies=api)
     async def upload(file: UploadFile, request: Request):
         if not settings.allow_uploads:
             raise HTTPException(403, "Uploads are disabled (ALLOW_UPLOADS=false).")
