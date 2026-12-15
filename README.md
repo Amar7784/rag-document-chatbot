@@ -19,7 +19,7 @@ Built with **FastAPI**, **FAISS** and a pluggable LLM layer (OpenAI, Claude, Oll
   2. The model is instructed to reply with a fixed refusal when the passages don't contain the answer, and the API reports that as `refused: true`.
 - **Provider-agnostic design:** swap the LLM or the embedding model with one environment variable. No code changes.
 - **Upload from the UI:** add a document and it's indexed straight away.
-- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 31 automated tests.
+- **Production basics:** typed request/response models, clean 502s on provider errors, input limits, upload type and size checks, non-root Docker image with a health check, a public demo mode, 44 automated tests.
 
 ## Screenshots
 
@@ -140,7 +140,7 @@ curl -s localhost:8000/api/ask -H 'Content-Type: application/json' \
 | `POST` | `/api/ingest` | Rebuild the index from `DOCS_DIR` |
 | `GET` | `/api/health` | Status, providers, index size |
 
-Set `API_TOKEN` to require `Authorization: Bearer <token>` on every `/api/*` route except health. Set `ALLOW_UPLOADS=false` to turn uploads off, or use demo mode below for a public deployment.
+Set `API_TOKEN` to require `Authorization: Bearer <token>` on every `/api/*` route except health. Changes sent by a browser from any other website get a 403, with or without a token; curl and scripts are not affected. Set `ALLOW_UPLOADS=false` to turn uploads off, or use demo mode below for a public deployment.
 
 ## Public demo mode
 
@@ -174,7 +174,7 @@ pytest
 ruff check .
 ```
 
-The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API and its token, and demo mode (private uploads, expiry, rate limits).
+The tests cover chunking, index persistence, citations pointing at the right document, both refusal paths (using a fake LLM, so no key is needed), upload validation, the API, its token and its guard against other websites, and demo mode (private uploads, expiry, rate limits).
 
 ## Project structure
 

@@ -9,11 +9,11 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .auth import check_auth
+from .auth import check_auth, from_another_site
 from .chunking import SUPPORTED_EXTENSIONS
 from .config import Settings, get_settings
 from .demo import SESSION_HEADER, RateLimiter, SessionStore, Workspace
@@ -69,6 +69,12 @@ def create_app(settings: Settings | None = None, pipeline: RAGPipeline | None = 
 
     app = FastAPI(title="RAG Demo", version="1.1.0",
                   description="Ask questions over your documents, with cited answers.", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def refuse_other_sites(request: Request, call_next):
+        if from_another_site(request):
+            return JSONResponse({"detail": "Requests from other websites are not allowed."}, status_code=403)
+        return await call_next(request)
 
     def auth(request: Request) -> None:
         if settings.api_token:
